@@ -28,6 +28,10 @@ const MAP: [[u8; 15]; 10] = [
 struct Trainer {
     pos: Vec2,
     dir: Vec2,
+    p1: Vec2,
+    p2: Vec2,
+    to_p2: bool,
+    speed: f32,
     range: f32,
     fov_degrees: f32,
     spotted: bool,
@@ -57,21 +61,33 @@ impl GameEngine {
         let trainers = vec![
             Trainer {
                 pos: Vec2::new(208.0, 32.0),
-                dir: Vec2::new(-1.0, 0.0),
+                dir: Vec2::new(0.0, 1.0),
+                p1: Vec2::new(208.0, 32.0),
+                p2: Vec2::new(208.0, 96.0),
+                to_p2: true,
+                speed: 0.6,
                 range: 72.0,
                 fov_degrees: 55.0,
                 spotted: false,
             },
             Trainer {
                 pos: Vec2::new(144.0, 128.0),
-                dir: Vec2::new(0.0, -1.0),
+                dir: Vec2::new(1.0, 0.0),
+                p1: Vec2::new(144.0, 128.0),
+                p2: Vec2::new(208.0, 128.0),
+                to_p2: true,
+                speed: 0.5,
                 range: 68.0,
                 fov_degrees: 85.0,
                 spotted: false,
             },
             Trainer {
-                pos: Vec2::new(16.0, 64.0),
-                dir: Vec2::new(1.0, 0.0),
+                pos: Vec2::new(16.0, 16.0),
+                dir: Vec2::new(0.0, 1.0),
+                p1: Vec2::new(16.0, 16.0),
+                p2: Vec2::new(16.0, 64.0),
+                to_p2: true,
+                speed: 0.45,
                 range: 64.0,
                 fov_degrees: 45.0,
                 spotted: false,
@@ -145,6 +161,24 @@ impl GameEngine {
         self.player_pos = next;
 
         for trainer in &mut self.trainers {
+            if trainer.speed > 0.0 {
+                let target = if trainer.to_p2 { trainer.p2 } else { trainer.p1 };
+                let diff = target.sub(trainer.pos);
+                let dist = diff.norm();
+                if dist <= trainer.speed {
+                    trainer.pos = target;
+                    trainer.to_p2 = !trainer.to_p2;
+                    let next_target = if trainer.to_p2 { trainer.p2 } else { trainer.p1 };
+                    let next_dir = next_target.sub(trainer.pos).normalize();
+                    if next_dir.norm() > 0.0 {
+                        trainer.dir = next_dir;
+                    }
+                } else {
+                    let dir = diff.normalize();
+                    trainer.dir = dir;
+                    trainer.pos = trainer.pos.add(dir.scale(trainer.speed));
+                }
+            }
             trainer.spotted = trainer_can_see(
                 trainer.pos,
                 trainer.dir,
