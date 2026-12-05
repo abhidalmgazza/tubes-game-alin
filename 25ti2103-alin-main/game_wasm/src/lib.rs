@@ -14,16 +14,24 @@ const BTN_RIGHT: u8 = 1 << 3;
 // 0 = Rumput, 1 = Dinding, 2 = Lantai Es
 const MAP: [[u8; 15]; 10] = [
     [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
-    [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
-    [1, 0, 0, 2, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 1],
-    [1, 0, 0, 2, 2, 2, 2, 2, 0, 0, 1, 1, 0, 0, 1],
-    [1, 0, 0, 2, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 1],
-    [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
-    [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
-    [1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
-    [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+    [1, 0, 2, 2, 2, 2, 1, 2, 2, 2, 2, 2, 0, 0, 1],
+    [1, 0, 2, 1, 2, 2, 2, 2, 1, 2, 2, 2, 2, 0, 1],
+    [1, 0, 2, 2, 2, 1, 2, 2, 2, 2, 1, 2, 2, 0, 1],
+    [1, 0, 0, 2, 2, 2, 2, 1, 2, 2, 2, 2, 0, 0, 1],
+    [1, 1, 0, 2, 2, 1, 2, 2, 2, 2, 2, 0, 0, 0, 1],
+    [1, 0, 0, 2, 2, 2, 2, 2, 1, 2, 2, 2, 0, 0, 1],
+    [1, 0, 0, 1, 2, 2, 2, 2, 2, 2, 1, 2, 0, 0, 1],
+    [1, 0, 0, 0, 0, 2, 2, 2, 0, 0, 0, 0, 0, 0, 1],
     [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
 ];
+
+struct Trainer {
+    pos: Vec2,
+    dir: Vec2,
+    range: f32,
+    fov_degrees: f32,
+    spotted: bool,
+}
 
 #[allow(dead_code)]
 #[derive(Serialize, Deserialize)]
@@ -38,9 +46,7 @@ pub struct GameEngine {
     buffer: Vec<u8>,
     player_pos: Vec2,
     player_vel: Vec2,
-    trainer_pos: Vec2,
-    trainer_dir: Vec2,
-    spotted: bool,
+    trainers: Vec<Trainer>,
     input_mask: u8,
 }
 
@@ -48,13 +54,34 @@ pub struct GameEngine {
 impl GameEngine {
     #[wasm_bindgen(constructor)]
     pub fn new(pos_x: f32, pos_y: f32) -> Self {
+        let trainers = vec![
+            Trainer {
+                pos: Vec2::new(208.0, 32.0),
+                dir: Vec2::new(-1.0, 0.0),
+                range: 72.0,
+                fov_degrees: 55.0,
+                spotted: false,
+            },
+            Trainer {
+                pos: Vec2::new(144.0, 128.0),
+                dir: Vec2::new(0.0, -1.0),
+                range: 68.0,
+                fov_degrees: 85.0,
+                spotted: false,
+            },
+            Trainer {
+                pos: Vec2::new(16.0, 64.0),
+                dir: Vec2::new(1.0, 0.0),
+                range: 64.0,
+                fov_degrees: 45.0,
+                spotted: false,
+            },
+        ];
         let mut engine = Self {
             buffer: vec![0; WIDTH * HEIGHT * 4],
             player_pos: Vec2::new(pos_x, pos_y),
             player_vel: Vec2::new(0.0, 0.0),
-            trainer_pos: Vec2::new(176.0, 96.0),
-            trainer_dir: Vec2::new(-1.0, 0.0),
-            spotted: false,
+            trainers,
             input_mask: 0,
         };
         engine.render();
@@ -70,7 +97,7 @@ impl GameEngine {
     }
 
     pub fn is_spotted(&self) -> bool {
-        self.spotted
+        self.trainers.iter().any(|t| t.spotted)
     }
 
     pub fn get_pos_x(&self) -> f32 {
@@ -117,13 +144,15 @@ impl GameEngine {
         }
         self.player_pos = next;
 
-        self.spotted = trainer_can_see(
-            self.trainer_pos,
-            self.trainer_dir,
-            self.player_pos,
-            72.0,
-            60.0,
-        );
+        for trainer in &mut self.trainers {
+            trainer.spotted = trainer_can_see(
+                trainer.pos,
+                trainer.dir,
+                self.player_pos,
+                trainer.range,
+                trainer.fov_degrees,
+            );
+        }
         self.render();
     }
 
@@ -171,16 +200,21 @@ impl GameEngine {
                 self.draw_rect(tx as i32 * 16, ty as i32 * 16, 16, 16, c);
             }
         }
-        let (tx, ty) = (self.trainer_pos.x as i32, self.trainer_pos.y as i32);
-        self.draw_rect(tx + 2, ty + 2, 12, 12, [40, 80, 220, 255]);
-        // Indikator arah hadap Trainer
-        let face_x = tx + 7 + (self.trainer_dir.x * 4.0) as i32;
-        let face_y = ty + 7 + (self.trainer_dir.y * 4.0) as i32;
-        self.draw_rect(face_x, face_y, 2, 2, [255, 235, 120, 255]);
+        for i in 0..self.trainers.len() {
+            let (tx, ty, dir_x, dir_y, spotted) = {
+                let t = &self.trainers[i];
+                (t.pos.x as i32, t.pos.y as i32, t.dir.x, t.dir.y, t.spotted)
+            };
+            self.draw_rect(tx + 2, ty + 2, 12, 12, [40, 80, 220, 255]);
+            // Indikator arah hadap Trainer
+            let face_x = tx + 7 + (dir_x * 4.0) as i32;
+            let face_y = ty + 7 + (dir_y * 4.0) as i32;
+            self.draw_rect(face_x, face_y, 2, 2, [255, 235, 120, 255]);
 
-        if self.spotted {
-            self.draw_rect(tx + 6, ty - 12, 4, 8, [255, 50, 50, 255]);
-            self.draw_rect(tx + 6, ty - 2, 4, 2, [255, 50, 50, 255]);
+            if spotted {
+                self.draw_rect(tx + 6, ty - 12, 4, 8, [255, 50, 50, 255]);
+                self.draw_rect(tx + 6, ty - 2, 4, 2, [255, 50, 50, 255]);
+            }
         }
         self.draw_rect(
             self.player_pos.x as i32 + 2,
