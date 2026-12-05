@@ -40,6 +40,7 @@
   <div class="topbar">
     <span id="status">Belum login</span>
     <div class="topbar-right">
+      <span id="spot-count">Deteksi: 0</span>
       <span id="save-msg"></span>
       <button id="btn-save" disabled>💾 Simpan ke SQLite</button>
     </div>
@@ -61,6 +62,7 @@
     const loginBox = document.getElementById('login-box');
     const loginErr = document.getElementById('login-error');
     const statusEl = document.getElementById('status');
+    const spotCountEl = document.getElementById('spot-count');
     const hudEl = document.getElementById('hud');
     const saveMsgEl = document.getElementById('save-msg');
     const loginBtn = document.getElementById('btn-go');
@@ -71,6 +73,8 @@
     let engine = null;
     let animId = null;
     let mask = 0;
+    let spottedCount = 0;
+    let spottedLastFrame = false;
 
     const keys = {
       ArrowUp: 1, KeyW: 1,
@@ -139,6 +143,9 @@
 
         const wasm = await wasmMod.default();
         engine = new wasmMod.GameEngine(data.pos_x, data.pos_y);
+        spottedCount = data.spotted_count;
+        spottedLastFrame = false;
+        spotCountEl.textContent = `Deteksi: ${spottedCount}`;
         const userId = data.user_id;
         upassInput.value = '';
         saveMsgEl.textContent = '';
@@ -157,8 +164,14 @@
             ctx.putImageData(new ImageData(px, 240, 160), 0, 0);
             const posText = `(${engine.get_pos_x().toFixed(1)}, ${engine.get_pos_y().toFixed(1)})`;
             statusEl.textContent = `ID pengguna: ${userId} | Posisi: ${posText}`;
-            hudEl.style.color = engine.is_spotted() ? '#f7768e' : '#a9b1d6';
-            hudEl.textContent = engine.is_spotted()
+            const isSpotted = engine.is_spotted();
+            if (isSpotted && !spottedLastFrame) {
+              spottedCount += 1;
+              spotCountEl.textContent = `Deteksi: ${spottedCount}`;
+            }
+            spottedLastFrame = isSpotted;
+            hudEl.style.color = isSpotted ? '#f7768e' : '#a9b1d6';
+            hudEl.textContent = isSpotted
               ? '⚠️ TERDETEKSI OLEH TRAINER! (Bab 3.2, hasil kali titik)'
               : 'Gerak: WASD atau tombol panah | Lantai es: inersia | Dinding: proyeksi (Bab 3.3)';
             animId = requestAnimationFrame(loop);
@@ -190,6 +203,7 @@
           body: JSON.stringify({
             pos_x: engine.get_pos_x(),
             pos_y: engine.get_pos_y(),
+            spotted_count: spottedCount,
           }),
         });
         if (resp.status === 401) {

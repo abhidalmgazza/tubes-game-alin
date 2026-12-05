@@ -75,9 +75,11 @@ pub fn trainer_can_see(
 ) -> bool {
     let to_player = player_pos.sub(trainer_pos);
     let distance = to_player.norm();
+
     if distance > range {
         return false;
     }
+
     if distance < 1e-6 {
         return true;
     }
