@@ -51,6 +51,9 @@ pub struct GameEngine {
     player_pos: Vec2,
     player_vel: Vec2,
     trainers: Vec<Trainer>,
+    was_spotted: bool,
+    spotted_count: u32,
+    distance_walked: f32,
     input_mask: u8,
 }
 
@@ -98,6 +101,9 @@ impl GameEngine {
             player_pos: Vec2::new(pos_x, pos_y),
             player_vel: Vec2::new(0.0, 0.0),
             trainers,
+            was_spotted: false,
+            spotted_count: 0,
+            distance_walked: 0.0,
             input_mask: 0,
         };
         engine.render();
@@ -122,6 +128,19 @@ impl GameEngine {
 
     pub fn get_pos_y(&self) -> f32 {
         self.player_pos.y
+    }
+
+    pub fn get_spotted_count(&self) -> u32 {
+        self.spotted_count
+    }
+
+    pub fn get_distance_walked(&self) -> f32 {
+        self.distance_walked
+    }
+
+    pub fn set_stats(&mut self, spotted_count: u32, distance_walked: f32) {
+        self.spotted_count = spotted_count;
+        self.distance_walked = distance_walked;
     }
 
     pub fn update(&mut self) {
@@ -158,6 +177,7 @@ impl GameEngine {
             self.player_vel = self.player_vel.slide_along_wall(Vec2::new(0.0, 1.0));
             next.y = self.player_pos.y;
         }
+        self.distance_walked += next.sub(self.player_pos).norm();
         self.player_pos = next;
 
         for trainer in &mut self.trainers {
@@ -187,6 +207,13 @@ impl GameEngine {
                 trainer.fov_degrees,
             );
         }
+
+        let spotted_now = self.is_spotted();
+        if !self.was_spotted && spotted_now {
+            self.spotted_count += 1;
+        }
+        self.was_spotted = spotted_now;
+
         self.render();
     }
 
